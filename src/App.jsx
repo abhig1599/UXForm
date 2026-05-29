@@ -6,6 +6,7 @@ import FormStep from './components/FormStep'
 import ProgressFooter from './components/ProgressFooter'
 import SuccessModal from './components/SuccessModal'
 
+
 export default function App() {
   // Form answers state
   const [answers, setAnswers] = useState({
@@ -17,87 +18,89 @@ export default function App() {
   })
 
   // State to track which step is active (0 to 3)
-  const [activeStep, setActiveStep] = useState(0)
+  const [activeStep, setActiveStep] = useState(0);
+  // Timer to enforce a 5-minute submission window
+  const [formStartTime, setFormStartTime] = useState(Date.now());
+  const [timeExpired, setTimeExpired] = useState(false);
+  // Start timer when component mounts / first step is shown
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (Date.now() - formStartTime > 5 * 60 * 1000) {
+        setTimeExpired(true);
+        clearInterval(timer);
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [formStartTime]);
 
   // State for success modal visibility
-  const [isSuccessOpen, setIsSuccessOpen] = useState(false)
+  const [isSuccessOpen, setIsSuccessOpen] = useState(false);
 
-  // --- Email Notification Settings ---
-  // Default notification email where you want to receive forms.
-  // Change this to your email address (e.g. 'hello@yourdomain.com').
-  const DEFAULT_NOTIFICATION_EMAIL = 'your-email@example.com';
 
-  const [emailConfig, setEmailConfig] = useState(() => {
-    try {
-      const saved = localStorage.getItem('onboarding_email_config')
-      if (saved) {
-        return JSON.parse(saved)
-      }
-    } catch (e) {
-      console.error(e)
-    }
-    return {
-      receiverEmail: DEFAULT_NOTIFICATION_EMAIL,
-    }
-  })
+  // --- EmailJS Configuration ---
+  const EMAILJS_SERVICE_ID = 'service_1k5mh0o';
+  const EMAILJS_TEMPLATE_ID = 'template_ixggxfm';
+  const EMAILJS_PUBLIC_KEY = 'i5Kt1NleFVcmN_DBS';
+  const FALLBACK_RECEIVER_EMAIL = 'abhiguleria1599@gmail.com';
 
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
-  const [tempEmail, setTempEmail] = useState(emailConfig.receiverEmail)
 
-  // Sync temp values when config changes or panel opens
-  useEffect(() => {
-    if (isSettingsOpen) {
-      setTempEmail(emailConfig.receiverEmail)
-    }
-  }, [isSettingsOpen, emailConfig])
 
   // Submission Status: 'idle' | 'sending' | 'success' | 'error' | 'mailto'
   const [submitStatus, setSubmitStatus] = useState('idle')
 
-  const handleSaveConfig = (newConfig) => {
-    setEmailConfig(newConfig)
-    try {
-      localStorage.setItem('onboarding_email_config', JSON.stringify(newConfig))
-    } catch (e) {
-      console.error(e)
-    }
-    setIsSettingsOpen(false)
-  }
-
-  // Submit to FormSubmit.co API or fallback to mailto
+  // Submit to EmailJS API or fallback to mailto
   const submitForm = async (currentAnswers) => {
-    const destination = emailConfig.receiverEmail.trim()
-    if (!destination || destination === 'your-email@example.com') {
+    // Cool‑down: prevent another submit from the same client within 5 minutes
+    const lastSubmit = Number(localStorage.getItem('lastSubmitTime') || 0);
+    if (Date.now() - lastSubmit < 5 * 60 * 1000) {
+      setSubmitStatus('error');
+      alert('You can only submit once every 5 minutes. Please wait before trying again.');
+      return;
+    }
+    // Abort if time limit exceeded
+    if (timeExpired) {
+      setSubmitStatus('error');
+      alert('Time limit of 5 minutes exceeded. Please restart the form.');
+      return;
+    }
+
+    // If EmailJS settings are not configured, fallback to mailto
+    if (!EMAILJS_SERVICE_ID || !EMAILJS_TEMPLATE_ID || !EMAILJS_PUBLIC_KEY) {
       setSubmitStatus('mailto')
       return
     }
 
     setSubmitStatus('sending')
     try {
-      const response = await fetch(`https://formsubmit.co/ajax/${destination}`, {
+      const response = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Accept': 'application/json',
         },
         body: JSON.stringify({
-          "Subject": `New Onboarding Submission from ${currentAnswers.name}`,
-          "Client Name": currentAnswers.name,
-          "Client Email": currentAnswers.email,
-          "Service Requested": currentAnswers.service,
-          "Timeline": currentAnswers.timeline,
-          "Budget": currentAnswers.budget,
-          "_honey": "", // Honeypot spam protection
-          "_captcha": "false" // Disable captcha for smooth API submission
+          service_id: EMAILJS_SERVICE_ID,
+          template_id: EMAILJS_TEMPLATE_ID,
+          user_id: EMAILJS_PUBLIC_KEY,
+          template_params: {
+            name: currentAnswers.name,
+            email: currentAnswers.email,
+            service: currentAnswers.service,
+            timeline: currentAnswers.timeline,
+            budget: currentAnswers.budget,
+          },
         }),
       })
       if (response.ok) {
-        setSubmitStatus('success')
+        setSubmitStatus('success');
+        // Record successful submit timestamp for cooldown
+        localStorage.setItem('lastSubmitTime', Date.now().toString());
       } else {
+        const errorText = await response.text()
+        console.error('EmailJS Error:', errorText)
         setSubmitStatus('error')
       }
     } catch (err) {
-      console.error('Submission error:', err)
+      console.error('EmailJS Submission error:', err)
       setSubmitStatus('error')
     }
   }
@@ -117,7 +120,7 @@ Here is a new onboarding enquiry submission:
 
 Sent from Onboarding Customizer.`
     )
-    window.location.href = `mailto:${emailConfig.receiverEmail}?subject=${subject}&body=${body}`
+    window.location.href = `mailto:${FALLBACK_RECEIVER_EMAIL}?subject=${subject}&body=${body}`
   }
 
 
@@ -196,6 +199,10 @@ Sent from Onboarding Customizer.`
 
   // Handle form finalization
   const handleFinish = () => {
+    if (timeExpired) {
+      alert('Time limit exceeded. Please restart the form.');
+      return;
+    }
     setIsSuccessOpen(true)
     submitForm(answers)
   }
@@ -212,6 +219,8 @@ Sent from Onboarding Customizer.`
     setActiveStep(0)
     setIsSuccessOpen(false)
     setSubmitStatus('idle')
+    setFormStartTime(Date.now());
+    setTimeExpired(false);
   }
 
   return (
@@ -227,86 +236,15 @@ Sent from Onboarding Customizer.`
         {/* Top Header Vector Illustration */}
         <HeaderIllustration />
 
-        {/* Card Body with relative positioning for settings overlay */}
-        <div className="p-6 sm:p-7 flex-1 flex flex-col bg-white relative">
-
-          {/* Settings Overlay Drawer */}
-          <AnimatePresence>
-            {isSettingsOpen && (
-              <motion.div
-                initial={{ opacity: 0, y: 15 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 15 }}
-                className="absolute inset-0 bg-white z-20 p-6 sm:p-7 flex flex-col rounded-[14px]"
-              >
-                {/* Header */}
-                <div className="flex justify-between items-center mb-4 border-b border-black pb-3">
-                  <h2 className="text-lg font-bold text-black flex items-center gap-2">
-                    <Settings className="w-5 h-5 text-[#a3e635] stroke-[2.5]" />
-                    Email Settings
-                  </h2>
-                  <button
-                    onClick={() => setIsSettingsOpen(false)}
-                    className="w-7 h-7 rounded-[4px] bg-white border border-black flex items-center justify-center text-black hover:bg-neutral-50 shadow-[1px_1px_0px_0px_#0a0a0d] cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                {/* Explanation Card */}
-                <div className="bg-[#fef3c8] border border-black rounded-[4px] p-3 text-[11px] font-medium text-neutral-800 leading-relaxed mb-4 shadow-[1px_1px_0px_0px_#0a0a0d]">
-                  <p className="font-bold text-black mb-1">How does email delivery work?</p>
-                  Set your notification email below. The first time you submit, you will receive an activation email from FormSubmit. Once activated, all future forms will go straight to your email. Without configuring this, it falls back to your local email app (`mailto:`).
-                </div>
-
-                {/* Settings Form */}
-                <div className="flex-1 flex flex-col gap-4 overflow-y-auto pr-1">
-                  <div>
-                    <label className="block text-xs font-bold text-black uppercase mb-1.5">
-                      Destination Email
-                    </label>
-                    <input
-                      type="email"
-                      value={tempEmail}
-                      onChange={(e) => setTempEmail(e.target.value)}
-                      placeholder="your-email@example.com"
-                      className="w-full bg-white border border-[#737373] rounded-[4px] py-2.5 px-3.5 text-sm font-medium text-black focus:border-black focus:ring-1 focus:ring-black outline-none"
-                    />
-                  </div>
-                </div>
-
-                {/* Actions */}
-                <div className="border-t border-black/10 pt-4 mt-4 flex justify-end gap-3">
-                  <button
-                    onClick={() => setIsSettingsOpen(false)}
-                    className="px-4 py-2 rounded-[4px] bg-white text-black font-bold text-xs border border-black shadow-[1px_1px_0px_0px_#0a0a0d] hover:bg-neutral-50 hover:shadow-[2px_2px_0px_0px_#0a0a0d] transition-all cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={() => handleSaveConfig({ receiverEmail: tempEmail })}
-                    className="px-4 py-2 rounded-[4px] bg-[#a3e635] text-black font-bold text-xs border border-black shadow-[1px_1px_0px_0px_#0a0a0d] hover:bg-[#8fd324] hover:shadow-[2px_2px_0px_0px_#0a0a0d] transition-all cursor-pointer"
-                  >
-                    Save Settings
-                  </button>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+        {/* Card Body */}
+        <div className="p-6 sm:p-7 flex-1 flex flex-col bg-white">
 
           {/* Main Title Section */}
           <div className="mb-6">
-            <div className="flex justify-between items-center mb-3.5">
+            <div className="flex mb-3.5">
               <span className="bg-white text-black text-xs font-bold px-3.5 py-1.5 rounded-full border border-[#171717] shadow-[1px_1px_0px_0px_#0a0a0d]">
                 Onboarding
               </span>
-              <button
-                onClick={() => setIsSettingsOpen(true)}
-                className="w-8 h-8 rounded-[4px] bg-white border border-black flex items-center justify-center text-black hover:bg-neutral-50 shadow-[1px_1px_0px_0px_#0a0a0d] cursor-pointer transition-all active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
-                title="Email Settings"
-              >
-                <Settings className="w-4 h-4" />
-              </button>
             </div>
             <h1 className="text-xl sm:text-2xl font-bold text-black tracking-tight leading-[1.3]">
               A few quick questions to customize your experience.
@@ -351,6 +289,11 @@ Sent from Onboarding Customizer.`
             activeStep={activeStep}
             onFinish={handleFinish}
           />
+          {timeExpired && (
+            <p className="text-red-600 mt-2 text-sm">Time limit of 5 minutes exceeded. Please restart.</p>
+          )}
+
+
 
         </div>
       </div>
@@ -360,7 +303,6 @@ Sent from Onboarding Customizer.`
         isOpen={isSuccessOpen}
         answers={answers}
         submitStatus={submitStatus}
-        emailConfig={emailConfig}
         onTriggerMailto={handleTriggerMailto}
         onClose={handleReset}
       />

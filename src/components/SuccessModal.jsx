@@ -6,7 +6,6 @@ export default function SuccessModal({
   isOpen,
   answers,
   submitStatus,
-  emailConfig,
   onTriggerMailto,
   onClose,
 }) {
@@ -38,7 +37,7 @@ export default function SuccessModal({
               <Loader2 className="w-5 h-5 text-black animate-spin" />
               <div>
                 <h4 className="text-xs font-bold text-black uppercase">Sending Email</h4>
-                <p className="text-[11px] text-neutral-600">Submitting responses to your email...</p>
+                <p className="text-[11px] text-neutral-600">Submitting responses via EmailJS...</p>
               </div>
             </div>
             <div className="w-full h-2 bg-white border border-black rounded-full mt-3 overflow-hidden">
@@ -61,7 +60,7 @@ export default function SuccessModal({
               </div>
               <div>
                 <h4 className="text-xs font-bold text-black uppercase">Email Sent</h4>
-                <p className="text-[11px] text-neutral-600">Responses delivered to your email inbox! (Check spam or look for a confirmation request if this was your first submit)</p>
+                <p className="text-[11px] text-neutral-600">Responses delivered to your email inbox via EmailJS!</p>
               </div>
             </div>
           </div>
@@ -74,7 +73,7 @@ export default function SuccessModal({
               <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
               <div className="flex-1">
                 <h4 className="text-xs font-bold text-black uppercase">Submission Failed</h4>
-                <p className="text-[11px] text-neutral-600 mb-2">Form submission API request failed. Open your email client below to send details manually:</p>
+                <p className="text-[11px] text-neutral-600 mb-2">EmailJS API request failed. Open your email client below to send details manually:</p>
                 <button
                   onClick={onTriggerMailto}
                   className="flex items-center gap-1.5 px-3 py-1.5 bg-[#a3e635] hover:bg-[#8fd324] text-black font-bold text-[10px] border border-black rounded-[4px] shadow-[1px_1px_0px_0px_#0a0a0d] cursor-pointer"
@@ -94,7 +93,7 @@ export default function SuccessModal({
             <div className="flex flex-col gap-2.5">
               <div>
                 <h4 className="text-xs font-bold text-black uppercase mb-1">Send via Email Client</h4>
-                <p className="text-[11px] text-neutral-600">Automated submission is not set up. Click below to launch your default mail app prefilled with details:</p>
+                <p className="text-[11px] text-neutral-600">Click below to launch your default mail app prefilled with your onboarding details to send them manually:</p>
               </div>
               <button
                 onClick={onTriggerMailto}
@@ -103,9 +102,6 @@ export default function SuccessModal({
                 <Mail className="w-4 h-4 text-black" />
                 Launch Mail App & Send
               </button>
-              <div className="border-t border-black/10 pt-2 text-[10px] text-neutral-500">
-                Tip: You can automate this by clicking the <span className="font-bold">Gear icon</span> on the main form to enter your notification email address.
-              </div>
             </div>
           </div>
         )
